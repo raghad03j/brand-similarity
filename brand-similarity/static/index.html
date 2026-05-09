@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام مقارنة العلامات التجارية</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .header {
+            background-color: #0d6efd;
+            color: white;
+            padding: 20px 0;
+            margin-bottom: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .search-form {
+            background-color: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+        }
+        .results-container {
+            background-color: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .result-item {
+            padding: 15px;
+            border-bottom: 1px solid #e9ecef;
+            transition: background-color 0.3s;
+        }
+        .result-item:hover {
+            background-color: #f8f9fa;
+        }
+        .score-badge {
+            font-size: 0.9rem;
+            padding: 5px 10px;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        .spinner-border {
+            width: 3rem;
+            height: 3rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header text-center">
+            <h1><i class="bi bi-search"></i> نظام مقارنة العلامات التجارية</h1>
+            <p class="lead">ابحث عن العلامات التجارية المتشابهة باستخدام خوارزميات متعددة</p>
+        </div>
+
+        <div class="search-form">
+            <form id="searchForm">
+                <div class="mb-3">
+                    <label for="brandName" class="form-label fw-bold">اسم العلامة التجارية</label>
+                    <input type="text" class="form-control form-control-lg" id="brandName" 
+                           placeholder="أدخل اسم العلامة التجارية للبحث" required>
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <label for="searchType" class="form-label fw-bold">نوع البحث</label>
+                        <select class="form-select" id="searchType">
+                            <option value="embedded" selected>مضمن (النتائج تحتوي على المصطلح المدخل)</option>
+                            <option value="exact">تطابق تعبير دقيق</option>
+                            <option value="fuzzy">ضبابي (النتائج متهجئة بشكل مشابه للمصطلح المدخل)</option>
+                            <option value="phonetic">صوتي (يطابق الصوت مثل المصطلح المدخل)</option>
+                            <option value="stemming">جذعي (النتائج تشترك في نفس الجذر أو الجذع)</option>
+                            <option value="combined">مدمج (يجمع بين كل الطرق)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="threshold" class="form-label fw-bold">عتبة التشابه</label>
+                        <div class="input-group">
+                            <input type="range" class="form-range" id="threshold" min="0" max="1" step="0.05" value="0.5">
+                            <span class="input-group-text" id="thresholdValue">0.5</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="limit" class="form-label fw-bold">عدد النتائج</label>
+                        <input type="number" class="form-control" id="limit" min="1" max="100" value="20">
+                    </div>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-primary btn-lg">
+                        <i class="bi bi-search"></i> بحث
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+            <p class="mt-2">جاري البحث عن العلامات التجارية المتشابهة...</p>
+        </div>
+
+        <div class="results-container" id="results" style="display: none;">
+            <h2 class="mb-4">نتائج البحث</h2>
+            <div class="alert alert-info" id="searchInfo">
+                <strong>البحث عن:</strong> <span id="queryText"></span>
+                <br>
+                <strong>نوع البحث:</strong> <span id="searchTypeText"></span>
+                <br>
+                <strong>عدد النتائج:</strong> <span id="resultCount">0</span>
+            </div>
+            <div id="resultsList"></div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const searchForm = document.getElementById('searchForm');
+            const brandNameInput = document.getElementById('brandName');
+            const thresholdInput = document.getElementById('threshold');
+            const thresholdValue = document.getElementById('thresholdValue');
+            const limitInput = document.getElementById('limit');
+            const searchTypeSelect = document.getElementById('searchType');
+            const loadingDiv = document.getElementById('loading');
+            const resultsDiv = document.getElementById('results');
+            const resultsList = document.getElementById('resultsList');
+            const queryText = document.getElementById('queryText');
+            const searchTypeText = document.getElementById('searchTypeText');
+            const resultCount = document.getElementById('resultCount');
+
+            // تحديث قيمة العتبة عند تغييرها
+            thresholdInput.addEventListener('input', function() {
+                thresholdValue.textContent = this.value;
+            });
+
+            // معالجة النموذج عند الإرسال
+            searchForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                
+                const query = brandNameInput.value.trim();
+                const threshold = thresholdInput.value;
+                const limit = limitInput.value;
+                const searchType = searchTypeSelect.value;
+                
+                if (!query) {
+                    alert('الرجاء إدخال اسم العلامة التجارية للبحث');
+                    return;
+                }
+                
+                // إظهار التحميل وإخفاء النتائج
+                loadingDiv.style.display = 'block';
+                resultsDiv.style.display = 'none';
+                
+                // إرسال طلب البحث إلى الخادم
+                fetch(`/brands/?query=${encodeURIComponent(query)}&threshold=${threshold}&limit=${limit}&search_type=${searchType}`)
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('حدث خطأ في الاتصال بالخادم');
+                        }
+                        return response.json();
+                    })
+                    .then(data => {
+                        // إخفاء التحميل وإظهار النتائج
+                        loadingDiv.style.display = 'none';
+                        resultsDiv.style.display = 'block';
+                        
+                        // تحديث معلومات البحث
+                        queryText.textContent = data.query;
+                        searchTypeText.textContent = getSearchTypeLabel(data.search_type);
+                        resultCount.textContent = data.results.length;
+                        
+                        // عرض النتائج
+                        displayResults(data.results);
+                    })
+                    .catch(error => {
+                        loadingDiv.style.display = 'none';
+                        alert('حدث خطأ: ' + error.message);
+                    });
+            });
+            
+            // عرض النتائج في القائمة
+            function displayResults(results) {
+                resultsList.innerHTML = '';
+                
+                if (results.length === 0) {
+                    resultsList.innerHTML = '<div class="alert alert-warning">لم يتم العثور على نتائج متطابقة.</div>';
+                    return;
+                }
+                
+                results.forEach((result, index) => {
+                    const scorePercentage = Math.round(result.score * 100);
+                    let badgeClass = 'bg-danger';
+                    
+                    if (scorePercentage >= 80) {
+                        badgeClass = 'bg-success';
+                    } else if (scorePercentage >= 60) {
+                        badgeClass = 'bg-warning text-dark';
+                    } else if (scorePercentage >= 40) {
+                        badgeClass = 'bg-info text-dark';
+                    }
+                    
+                    const resultItem = document.createElement('div');
+                    resultItem.className = 'result-item';
+                    resultItem.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h5 class="mb-0">${index + 1}. ${result.brand}</h5>
+                            </div>
+                            <span class="badge ${badgeClass} score-badge">${scorePercentage}%</span>
+                        </div>
+                    `;
+                    
+                    resultsList.appendChild(resultItem);
+                });
+            }
+            
+            // الحصول على تسمية نوع البحث بالعربية
+            function getSearchTypeLabel(type) {
+                const types = {
+                    'embedded': 'مضمن (النتائج تحتوي على المصطلح المدخل)',
+                    'exact': 'تطابق تعبير دقيق',
+                    'fuzzy': 'ضبابي (النتائج متهجئة بشكل مشابه للمصطلح المدخل)',
+                    'phonetic': 'صوتي (يطابق الصوت مثل المصطلح المدخل)',
+                    'stemming': 'جذعي (النتائج تشترك في نفس الجذر أو الجذع)',
+                    'combined': 'مدمج (يجمع بين كل الطرق)'
+                };
+                return types[type] || type;
+            }
+        });
+    </script>
+</body>
+</html>
